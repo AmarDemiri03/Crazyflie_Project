@@ -28,7 +28,7 @@ crazyflie_project/src/
 
 1. **Clone this repository:**
    ```bash
-   git clone [https://github.com/AmarDemiri03/Crazyflie_Project.git](https://github.com/AmarDemiri03/Crazyflie_Project.git) ~/crazyflie_project
+   git clone https://github.com/AmarDemiri03/Crazyflie_Project.git ~/crazyflie_project
    cd ~/crazyflie_project
    ```
 
