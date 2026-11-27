@@ -1,0 +1,14 @@
+# ROS 2 build artifacts
+build/
+install/
+log/
+cache/
+
+# External dependencies (managed via dependencies.repos)
+src/crazyswarm2/
+
+# Python / OS / IDE junk
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store
