@@ -32,6 +32,7 @@ crazyflie_project/src/
    cd ~/crazyflie_project
    ```
 
+
 2. **Pull external dependencies (`crazyswarm2`):**
    ```bash
    sudo apt install -y python3-vcstool
