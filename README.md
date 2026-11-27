@@ -118,5 +118,5 @@ git push                                   # Upload to GitHub
 ```
 
 ### Quick Rules
-* **Do not edit files inside `src/crazyswarm2/`** — Git ignores that folder.
+* **Do not edit files inside `src/crazyswarm2/`**  Git ignores that folder.
 * **Always test `colcon build`** before you `git push` so you do not break the workspace for others.
