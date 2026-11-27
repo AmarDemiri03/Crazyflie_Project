@@ -9,7 +9,7 @@ We split the project into small, separate ROS 2 packages so everyone can work at
 * **`cf_obstacle_avoidance`**: Reads the Multi-ranger sensor to avoid walls and obstacles.
 * **`cf_apriltag_vision`**: Detects AprilTags using the camera.
 * **`cf_mission_control`**: The main brain that decides where the drone flies.
-* **`crazyswarm2`**: The official drone driver. It is **not** stored in our GitHub repo—you download it once during setup using `vcstool`.
+* **`crazyswarm2`**: The official drone driver. It is **not** stored in our GitHub repo, you download it once during setup using `vcstool`.
 
 All packages talk to each other automatically using ROS 2 topics. You never need to copy `crazyflies.yaml` or edit `crazyswarm2`.
 
@@ -48,14 +48,14 @@ crazyflie_project/src/
 
 ## Running the Drone
 
-**Terminal 1 — Start the drone driver:**
+**Terminal 1 - Start the drone driver:**
 ```bash
 cd ~/crazyflie_project
 source install/setup.bash
 ros2 launch cf_bringup launch.py
 ```
 
-**Terminal 2 — Run a flight test or your own node:**
+**Terminal 2 - Run a flight test or your own node:**
 ```bash
 source ~/crazyflie_project/install/setup.bash
 
