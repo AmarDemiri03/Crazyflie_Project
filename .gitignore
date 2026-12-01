@@ -12,3 +12,7 @@ __pycache__/
 *.pyc
 .vscode/
 .DS_Store
+
+
+log*.csv
+params*.csv

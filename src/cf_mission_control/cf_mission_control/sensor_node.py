@@ -18,7 +18,6 @@ class SensorNode(Node):
         self.create_subscription(PoseStamped, '/cf231/pose', self.pose_cb, 10)
         self.create_subscription(LaserScan, '/cf231/scan', self.scan_cb, 10)
 
-
         # 5 Hz timer 
         self.timer = self.create_timer(0.2, self.decision_loop)
         self.get_logger().info('Ground test node ready. Waiting for telemetry...')
