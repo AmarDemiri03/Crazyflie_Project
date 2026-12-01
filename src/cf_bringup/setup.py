@@ -30,6 +30,7 @@ setup(
         'console_scripts': [
             'teleop = cf_bringup.teleop:main',
             'hover_test = cf_bringup.hover_test:main',
+            'hover_test_brushless = cf_bringup.hover_test_brushless:main',
         ],
     },
 )
