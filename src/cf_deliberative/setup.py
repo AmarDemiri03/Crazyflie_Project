@@ -1,6 +1,6 @@
 from setuptools import find_packages, setup
 
-package_name = 'cf_mission_control'
+package_name = 'cf_deliberative'
 
 setup(
     name=package_name,
@@ -16,7 +16,7 @@ setup(
     maintainer='amar',
     maintainer_email='amar.demiri@outlook.com',
     description='TODO: Package description',
-    license='Apache-2.0',
+    license='TODO: License declaration',
     extras_require={
         'test': [
             'pytest',
@@ -24,9 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'sensor_node = cf_mission_control.sensor_node:main',
+            'deliberative_navigator = cf_deliberative.deliberative_navigator:main'
         ],
-
-        
     },
 )
