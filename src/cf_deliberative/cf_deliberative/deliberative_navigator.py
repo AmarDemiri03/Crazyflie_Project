@@ -16,7 +16,7 @@ class DeliberativeNavigator(Node):
     def __init__(self):
         super().__init__('deliberative_navigator')
 
-        # --- Pilot Interface (update topic names & types to match Mats' pilot) ---
+        # --- Pilot Interface (update topic names and types to match Mats pilot) ---
         # Sends target (x, y, theta) goals to the pilot node.
         self.dest_pub = self.create_publisher(Pose2D, '/destination', 10)
         # Triggered when the pilot confirms the Crazyflie reached the current goal.
@@ -39,7 +39,7 @@ class DeliberativeNavigator(Node):
         self.obstacle_retries = 0        # How many nudge retries we used on current waypoint
         self.max_retries = 2             # Max nudge attempts before skipping a waypoint
 
-        # Wait 2.0s on startup so subscriptions/pilot are ready, then send waypoint 0.
+        # Wait 2.0s on startup so subscriptions/pilot are ready then send waypoint 0.
         self.start_timer = self.create_timer(2.0, self.send_next_goal_once)
 
     def send_next_goal_once(self):
