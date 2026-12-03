@@ -10,7 +10,7 @@ class DeliberativeNavigator(Node):
 
     Decides *where* to go next and how to recover when a waypoint is blocked,
     while delegating flight execution (goTo), safety limits, obstacle dodging,
-    and takeoff/landing to Mats' reactive pilot node.
+    and takeoff/landing to Mats reactive pilot node.
     """
 
     def __init__(self):
