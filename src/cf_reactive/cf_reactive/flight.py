@@ -46,9 +46,6 @@ class Flight(Node):
 
         self.collision=False
 
-        self.airborne = False
-
-        self.have_position=False
         self.latest_x=0.0
         self.latest_y=0.0
 
@@ -157,7 +154,6 @@ class Flight(Node):
         req.arm = True
         rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
         sleep(3.0)
-        #self.arm_cli.call_async(req)
 
         req = Takeoff.Request()
         req.height = Z
@@ -165,7 +161,6 @@ class Flight(Node):
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.takeof_cli.call_async(req))
         sleep(3.5)
-        #self.takeof_cli.call_async(req)
 
     def set_goal(self, x, y, yaw, duration):
         x_clamped = min(max(x, X_MIN), X_MAX)
@@ -219,9 +214,6 @@ class Flight(Node):
         req.duration.sec = 5
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.land_cli.call_async(req))
-        
-        #self.land_cli.call_async(req)
-
 
         sleep(5)
         print("Landing done, disarming. ")
@@ -229,7 +221,6 @@ class Flight(Node):
         req.arm = False
 
         rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
-        #self.arm_cli.call_async(req)
         print("Done!\n")
 
 
