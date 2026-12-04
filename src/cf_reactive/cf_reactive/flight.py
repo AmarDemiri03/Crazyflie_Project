@@ -20,17 +20,17 @@ from crazyflie_interfaces.srv import GoTo
 #Parameters:
 
 #elevation
-Z = 0.5
+Z = 0.4
 
 #movement restriction
-X_MIN = -1.0
-X_MAX =  1.0
-Y_MIN = -1.0
-Y_MAX =  1.0
+X_MIN = -2.0
+X_MAX =  2.0
+Y_MIN = -2.0
+Y_MAX =  2.0
 
 #goal reached margins
-POS_EPS = 0.001
-VEL_EPS = 0.001
+POS_EPS = 0.01
+VEL_EPS = 0.005
 
 #collision handling distances (for multiranger lidars)
 COLL_THRESH = 0.2 #avoid collisions closer than this...
