@@ -18,13 +18,11 @@ class DeliberativeNavigator(Node):
 
         # --- Pilot Interface (update topic names and types to match Mats pilot) ---
         # Sends target (x, y, theta) goals to the pilot node.
-        self.dest_pub = self.create_publisher(Pose2D, '/destination', 10)
+        self.dest_pub = self.create_publisher(Pose2D, 'flight/destination', 10)
         # Triggered when the pilot confirms the Crazyflie reached the current goal.
-        self.create_subscription(Empty, '/pilot/reached', self.on_reached, 10)
+        self.create_subscription(Empty, 'flight/reached', self.on_reached, 10)
         # Triggered when the pilot stops because an obstacle blocks the path.
-        self.create_subscription(
-            Empty, '/pilot/obstacle_stopped', self.on_obstacle_stopped, 10
-        )
+        self.create_subscription(Empty, 'flight/collision', self.on_obstacle_stopped, 10)
 
         # --- Mission Waypoints & Progress State ---
         # List of target waypoints as (x_meters, y_meters, yaw_radians).
