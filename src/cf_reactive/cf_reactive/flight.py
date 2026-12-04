@@ -210,10 +210,11 @@ class Flight(Node):
         req.duration.sec = 3
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.land_cli.call_async(req))
+        
         #self.land_cli.call_async(req)
 
 
-        sleep(3)
+        sleep(4)
         print("Landing done, disarming. ")
         req = Arm.Request()
         req.arm = False
