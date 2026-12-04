@@ -4,6 +4,8 @@ import rclpy
 from rclpy.node import Node
 from rclpy.wait_for_message import wait_for_message
 
+from tf_transformations import euler_from_quaternion
+
 from time import sleep
 from math import sin, cos, pi
 
@@ -37,6 +39,8 @@ VEL_EPS = 0.005
 COLL_THRESH = 0.2 #avoid collisions closer than this...
 COLL_MARGIN = 0.25 #...and then increase to this distance
 
+#duration for goto when stopping or avoiding obstacle
+EMERGENCY_DURATION = 0.01
 
 
 class Flight(Node):
@@ -48,6 +52,7 @@ class Flight(Node):
 
         self.latest_x=0.0
         self.latest_y=0.0
+        self.latest_yaw=0.0
 
         self.have_dest=False
         self.dest_x=0.0
@@ -104,17 +109,18 @@ class Flight(Node):
         self.get_logger().warning("Near collision, overriding goal")
         self.collision=True
 
-        yaw=0.0 #TODO!
         dx=0.0
         dy=0.0
         for n in range(4):
             dist=msg.ranges[n]
             if dist < COLL_THRESH:
                 r=COLL_MARGIN-dist
-                dx-=r*cos(-pi+pi/2*n)
-                dy-=r*sin(-pi+pi/2*n)
+                angle=-pi+pi/2*n+self.latest_yaw
+                dx-=r*cos(angle)
+                dy-=r*sin(angle)
 
-        self.set_goal(self.latest_x+dx, self.latest_y+dy, 0.0, 0)
+        self.get_logger().warning("New goal set to (%f, %f)" % (self.latest_x+dx, self.latest_y+dy))
+        self.set_goal(self.latest_x+dx, self.latest_y+dy, self.latest_yaw, EMERGENCY_DURATION)
 
 
     def odom_callback(self, msg):
@@ -123,8 +129,12 @@ class Flight(Node):
         vel_x=msg.twist.twist.linear.x
         vel_y=msg.twist.twist.linear.y
 
+        q=msg.pose.pose.orientation
+        _, _, yaw=euler_from_quaternion([q.x,q.y,q.z,q.w])
+
         self.latest_x=pos_x
         self.latest_y=pos_y
+        self.latest_yaw=yaw
 
         if not self.have_dest:
             return
@@ -192,6 +202,7 @@ class Flight(Node):
 
 
     def goto(self, x, y, yaw=0.0):
+        #TODO: calculate duration!
         self.set_goal(x, y, yaw, 3.1)
 
     def dest_callback(self, msg):
@@ -203,8 +214,10 @@ class Flight(Node):
         self.goto(msg.x, msg.y, msg.theta)
 
     def stop_callback(self, msg):
-        self.get_logger().info("stop")
-        self.set_goal(self.latest_x, self.latest_y, 0.0, 0)
+        self.get_logger().info("Emergency stop!")
+        self.set_goal(self.latest_x, self.latest_y, self.latest_yaw, EMERGENCY_DURATION)
+        self.collision=True
+        self.have_dest=False
 
 
     def land_and_disarm(self):
