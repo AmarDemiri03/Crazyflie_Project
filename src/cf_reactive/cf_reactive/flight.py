@@ -33,8 +33,8 @@ POS_EPS = 0.001
 VEL_EPS = 0.001
 
 #collision handling distances (for multiranger lidars)
-COLL_THRESH = 0.4 #avoid collisions closer than this...
-COLL_MARGIN = 0.45 #...and then increase to this distance
+COLL_THRESH = 0.2 #avoid collisions closer than this...
+COLL_MARGIN = 0.25 #...and then increase to this distance
 
 
 
@@ -147,6 +147,7 @@ class Flight(Node):
         req = Arm.Request()
         req.arm = True
         rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
+        sleep(1.0)
         #self.arm_cli.call_async(req)
 
         req = Takeoff.Request()
@@ -154,6 +155,7 @@ class Flight(Node):
         req.duration.sec = 3
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.takeof_cli.call_async(req))
+        sleep(3.5)
         #self.takeof_cli.call_async(req)
 
     def set_goal(self, x, y, yaw, duration):
