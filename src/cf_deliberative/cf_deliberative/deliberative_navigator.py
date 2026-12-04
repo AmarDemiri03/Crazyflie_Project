@@ -27,7 +27,7 @@ class DeliberativeNavigator(Node):
         # --- Mission Waypoints & Progress State ---
         # List of target waypoints as (x_meters, y_meters, yaw_radians).
         self.waypoints = [
-            (1, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
             (0.0, 0.0, 0.0),
         ]
         self.wp_index = 0                # Index of the current target waypoint
