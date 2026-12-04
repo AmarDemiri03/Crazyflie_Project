@@ -181,10 +181,10 @@ class Flight(Node):
         self.have_dest=True
 
         if x != x_clamped:
-            self.get_logger().warning("Clamped x to ", x_clamped)
+            self.get_logger().warning("Clamped x to %f" % x_clamped)
 
         if y != y_clamped:
-            self.get_logger().warning("Clamped y to ", y_clamped)
+            self.get_logger().warning("Clamped y to %f" % y_clamped)
 
 
         sec=int(duration)
