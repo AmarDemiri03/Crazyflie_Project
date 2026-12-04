@@ -2,6 +2,7 @@
 
 import rclpy
 from rclpy.node import Node
+from rclpy.wait_for_message import wait_for_message
 
 from time import sleep
 from math import sin, cos, pi
@@ -45,7 +46,6 @@ class Flight(Node):
 
         self.collision=False
 
-        self.have_position=False
         self.latest_x=0.0
         self.latest_y=0.0
 
@@ -53,6 +53,13 @@ class Flight(Node):
         self.dest_x=0.0
         self.dest_y=0.0
 
+        #make sure we got position before starting anything else...
+        while True:
+            success, msg = wait_for_message(Odometry, self, 'cf231/odom', time_to_wait=1.0)
+            if success:
+                self.odom_callback(msg)
+                break
+            self.get_logger().info('odom topic not received, waiting again...')
 
         #client connections (services)
         self.arm_cli = self.create_client(Arm, 'cf231/arm')
@@ -118,7 +125,6 @@ class Flight(Node):
 
         self.latest_x=pos_x
         self.latest_y=pos_y
-        self.have_position=True
 
         if not self.have_dest:
             return
@@ -204,7 +210,7 @@ class Flight(Node):
 
 
     def land_and_disarm(self):
-        print("Performin safe landing...")
+        print("Performing safe landing...")
         req = Land.Request()
         req.height = 0.04
         req.duration.sec = 3
