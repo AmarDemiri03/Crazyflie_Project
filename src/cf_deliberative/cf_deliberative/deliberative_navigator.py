@@ -43,10 +43,8 @@ class DeliberativeNavigator(Node):
         self.start_timer.cancel()
         self.publish_current_waypoint()
 
-    def publish_current_waypoint(
-        self, x_override=None, y_override=None, yaw_override=None
-    ):
-        """Publish the active waypoint (or a nudged override) as a Pose2D goal."""
+    def publish_current_waypoint(self):
+        """Publish the active waypoint as a Pose2D goal."""
         # Stop publishing once every waypoint in the mission list has been handled.
         if self.wp_index >= len(self.waypoints):
             self.get_logger().info('All mission waypoints completed.')
@@ -55,11 +53,10 @@ class DeliberativeNavigator(Node):
 
         x, y, yaw = self.waypoints[self.wp_index]
 
-        # Populate Pose2D: use override values when nudging around an obstacle.
         msg = Pose2D()
-        msg.x = float(x_override if x_override is not None else x)
-        msg.y = float(y_override if y_override is not None else y)
-        msg.theta = float(yaw_override if yaw_override is not None else yaw)
+        msg.x = float(x)
+        msg.y = float(y)
+        msg.theta = float(yaw)
 
         self.dest_pub.publish(msg)
         self.waiting_for_pilot = True
@@ -93,12 +90,7 @@ class DeliberativeNavigator(Node):
         )
 
         if self.obstacle_retries <= self.max_retries:
-            # Alternate nudging y by +0.35m and -0.35m to try an offset around the obstacle.
-            x, y, yaw = self.waypoints[self.wp_index]
-            nudge_y = y + (0.35 if self.obstacle_retries % 2 == 1 else -0.35)
-            self.publish_current_waypoint(
-                x_override=x, y_override=nudge_y, yaw_override=yaw
-            )
+            self.publish_current_waypoint()
         else:
             # Too many blocked attempts: skip this waypoint and continue the mission.
             self.get_logger().warn(f'Skipping blocked waypoint #{self.wp_index}.')
