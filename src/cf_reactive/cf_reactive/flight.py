@@ -7,7 +7,7 @@ from rclpy.wait_for_message import wait_for_message
 from tf_transformations import euler_from_quaternion
 
 from time import sleep
-from math import sin, cos, pi
+from math import sin, cos, pi, sqrt
 
 from std_msgs.msg import Empty
 from nav_msgs.msg import Odometry
@@ -32,8 +32,9 @@ Y_MIN = -2.0
 Y_MAX =  2.0
 
 #goal reached margins
-POS_EPS = 0.01
-VEL_EPS = 0.005
+POS_EPS = 0.01 #meters squared
+YAW_EPS = 0.1 #radians
+VEL_EPS = 0.005 #m/s squared
 
 #collision handling distances (for multiranger lidars)
 COLL_THRESH = 0.2 #avoid collisions closer than this...
@@ -42,6 +43,10 @@ COLL_MARGIN = 0.25 #...and then increase to this distance
 #duration for goto when stopping or avoiding obstacle
 EMERGENCY_DURATION = 0.01
 
+#for calculating goto duration time
+TIME_MIN = 1.0 #always take at least these many seconds
+TIME_POS = 5.0 #seconds per meter of movement
+TIME_YAW = 3.0 #seconds per radian of rotation
 
 class Flight(Node):
     def __init__(self):
@@ -57,6 +62,7 @@ class Flight(Node):
         self.have_dest=False
         self.dest_x=0.0
         self.dest_y=0.0
+        self.dest_yaw=0.0
 
         #make sure we got position before starting anything else...
         while True:
@@ -139,22 +145,34 @@ class Flight(Node):
         if not self.have_dest:
             return
 
-        #print((self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2) #for tuning...
-        if (self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2 < POS_EPS:
-            #print(vel_x**2 + vel_y**2) #for tuning...
-            if vel_x**2 + vel_y**2 < VEL_EPS:
-                if self.collision:
-                    self.collision=False
-                    self.get_logger().info("Avoided collision by reaching goal at (%f, %f), publishing"
-                                           % (self.dest_x,  self.dest_y))
+        #uncomment for tuning epsilons
+        print("POS:",(self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2)
+        print("YAW:",self.angle_diff(self.dest_yaw,yaw))
+        print("VEL:",vel_x**2 + vel_y**2)
 
-                    #TODO: only publish if overriding requested destination?
-                    self.coll_pub.publish(Empty())
-                else:
-                    self.get_logger().info("Reached goal at (%f, %f), publishing" % (self.dest_x,  self.dest_y))
-                    self.reach_pub.publish(Empty())
+        if (self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2 > POS_EPS:
+            return
 
-                self.have_dest=False
+        if abs(self.angle_diff(self.dest_yaw,yaw)) > YAW_EPS:
+            return
+
+        if vel_x**2 + vel_y**2 > VEL_EPS:
+            return
+
+        #TODO: also check angular vel? probably not needed?
+
+        if self.collision:
+            self.collision=False
+            self.get_logger().info("Avoided collision by reaching goal at (%f, %f), publishing"
+                                   % (self.dest_x,  self.dest_y))
+
+            #TODO: only publish if overriding a requested destination?
+            self.coll_pub.publish(Empty())
+        else:
+            self.get_logger().info("Reached goal at (%f, %f), publishing" % (self.dest_x,  self.dest_y))
+            self.reach_pub.publish(Empty())
+
+        self.have_dest=False
 
 
 
@@ -178,6 +196,7 @@ class Flight(Node):
 
         self.dest_x=x_clamped
         self.dest_y=y_clamped
+        self.dest_yaw=yaw
         self.have_dest=True
 
         if x != x_clamped:
@@ -200,10 +219,17 @@ class Flight(Node):
         req.duration.nanosec = nanosec
         self.goto_cli.call_async(req)
 
+    #calculate difference of two angles, in [-pi,pi) (modulo 2pi)
+    def angle_diff(self,a,b):
+        diff=a-b
+        return ((diff+pi)%(2*pi))-pi
 
+    #set goal, with automatic calculation of flight duration
     def goto(self, x, y, yaw=0.0):
-        #TODO: calculate duration!
-        self.set_goal(x, y, yaw, 3.1)
+        dpos=sqrt((x-self.latest_x)**2 + (y-self.latest_y)**2)
+        dyaw=abs(self.angle_diff(yaw,self.latest_yaw))
+        duration=max(TIME_MIN, TIME_POS*dpos, TIME_YAW*dyaw)
+        self.set_goal(x, y, yaw, duration)
 
     def dest_callback(self, msg):
         if self.collision:
