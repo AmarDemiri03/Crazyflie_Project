@@ -46,6 +46,9 @@ class Flight(Node):
 
         self.collision=False
 
+        self.airborne = False
+
+        self.have_position=False
         self.latest_x=0.0
         self.latest_y=0.0
 
@@ -153,7 +156,7 @@ class Flight(Node):
         req = Arm.Request()
         req.arm = True
         rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
-        sleep(1.0)
+        sleep(3.0)
         #self.arm_cli.call_async(req)
 
         req = Takeoff.Request()
@@ -213,14 +216,14 @@ class Flight(Node):
         print("Performing safe landing...")
         req = Land.Request()
         req.height = 0.04
-        req.duration.sec = 3
+        req.duration.sec = 5
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.land_cli.call_async(req))
         
         #self.land_cli.call_async(req)
 
 
-        sleep(4)
+        sleep(5)
         print("Landing done, disarming. ")
         req = Arm.Request()
         req.arm = False
