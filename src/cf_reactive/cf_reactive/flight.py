@@ -10,6 +10,7 @@ from time import sleep
 from math import sin, cos, pi, sqrt
 
 from std_msgs.msg import Empty
+from std_msgs.msg import Bool
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
 from geometry_msgs.msg import Pose2D
@@ -20,10 +21,13 @@ from crazyflie_interfaces.srv import Land
 from crazyflie_interfaces.srv import GoTo
 
 
+#
 #Parameters:
+#
 
 #elevation
-Z = 0.4
+Z_HIGH = 0.4
+Z_LOW  = 0.1
 
 #movement restriction
 X_MIN = -2.0
@@ -44,9 +48,12 @@ COLL_MARGIN = 0.25 #...and then increase to this distance
 EMERGENCY_DURATION = 0.01
 
 #for calculating goto duration time
-TIME_MIN = 1.0 #always take at least these many seconds
-TIME_POS = 5.0 #seconds per meter of movement
-TIME_YAW = 3.0 #seconds per radian of rotation
+TIME_MIN  = 1.0 #always take at least these many seconds
+TIME_POS  = 5.0 #seconds per meter of movement
+TIME_ELEV = 15.0 #seconds per meter of elevation change
+TIME_YAW  = 3.0 #seconds per radian of rotation
+
+
 
 class Flight(Node):
     def __init__(self):
@@ -57,12 +64,11 @@ class Flight(Node):
 
         self.latest_x=0.0
         self.latest_y=0.0
+        self.latest_z=0.0
         self.latest_yaw=0.0
 
         self.have_dest=False
-        self.dest_x=0.0
-        self.dest_y=0.0
-        self.dest_yaw=0.0
+        self.dest_z=Z_HIGH
 
         #make sure we got position before starting anything else...
         while True:
@@ -71,6 +77,11 @@ class Flight(Node):
                 self.odom_callback(msg)
                 break
             self.get_logger().info('odom topic not received, waiting again...')
+
+        #set current position as target (if descending without a target)
+        self.dest_x=self.latest_x
+        self.dest_y=self.latest_y
+        self.dest_yaw=self.latest_yaw
 
         #client connections (services)
         self.arm_cli = self.create_client(Arm, 'cf231/arm')
@@ -90,9 +101,12 @@ class Flight(Node):
         while not self.goto_cli.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('go_to service not available, waiting again...')
 
-        #topic subscribers
+        #topic subscribers for deliberate instructions
         self.dest_sub = self.create_subscription(Pose2D, 'flight/destination', self.dest_callback, 10)
+        self.dest_sub = self.create_subscription(Bool, 'flight/descend', self.descend_callback, 10)
         self.dest_sub = self.create_subscription(Empty, 'flight/stop', self.stop_callback, 10)
+
+        #topic subscribers for self control
         self.scan_sub = self.create_subscription(LaserScan, 'cf231/scan', self.scan_callback, 10)
         self.odom_sub = self.create_subscription(Odometry, 'cf231/odom', self.odom_callback, 10)
 
@@ -102,6 +116,10 @@ class Flight(Node):
 
         self.get_logger().info("Done")
 
+
+    #
+    #Topic callbacks:
+    #
 
     def scan_callback(self, msg):
         if self.collision:
@@ -132,6 +150,7 @@ class Flight(Node):
     def odom_callback(self, msg):
         pos_x=msg.pose.pose.position.x
         pos_y=msg.pose.pose.position.y
+        pos_z=msg.pose.pose.position.z
         vel_x=msg.twist.twist.linear.x
         vel_y=msg.twist.twist.linear.y
 
@@ -140,17 +159,18 @@ class Flight(Node):
 
         self.latest_x=pos_x
         self.latest_y=pos_y
+        self.latest_z=pos_z
         self.latest_yaw=yaw
 
         if not self.have_dest:
             return
 
         #uncomment for tuning epsilons
-        print("POS:",(self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2)
-        print("YAW:",self.angle_diff(self.dest_yaw,yaw))
-        print("VEL:",vel_x**2 + vel_y**2)
+        #print("POS:",(self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2)
+        #print("YAW:",self.angle_diff(self.dest_yaw,yaw))
+        #print("VEL:",vel_x**2 + vel_y**2)
 
-        if (self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2 > POS_EPS:
+        if (self.dest_x-pos_x)**2 + (self.dest_y-pos_y)**2 + (self.dest_z-pos_z)**2 > POS_EPS:
             return
 
         if abs(self.angle_diff(self.dest_yaw,yaw)) > YAW_EPS:
@@ -174,23 +194,41 @@ class Flight(Node):
 
         self.have_dest=False
 
+    def dest_callback(self, msg):
+        if self.collision:
+            self.get_logger().warning("Ignoring destination request due to ongoing collision avoidance")
+            return
+
+        self.get_logger().info("Received new goal at (%f, %f)" % (msg.x,  msg.y))
+        self.goto(msg.x, msg.y, msg.theta)
+
+    def descend_callback(self, msg):
+        if msg.data:
+            self.dest_z=Z_LOW
+            self.get_logger().info("Descending to %f" % (self.dest_z))
+        else:
+            self.dest_z=Z_HIGH
+            self.get_logger().info("Ascending to %f" % (self.dest_z))
+
+        #reuse latest goal, to apply possibly changed elevation
+        self.goto(self.dest_x, self.dest_y, self.dest_yaw)
 
 
-    def arm_and_takeof(self):
-        self.get_logger().info("Taking off")
-        req = Arm.Request()
-        req.arm = True
-        rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
-        sleep(3.0)
+    def stop_callback(self, msg):
+        self.get_logger().warning("Emergency stop!")
+        self.set_goal(self.latest_x, self.latest_y, self.latest_yaw, EMERGENCY_DURATION)
+        self.collision=True
+        self.have_dest=False
 
-        req = Takeoff.Request()
-        req.height = Z
-        req.duration.sec = 3
-        req.duration.nanosec = 0
-        rclpy.spin_until_future_complete(self, self.takeof_cli.call_async(req))
-        sleep(3.5)
+
+    #
+    #Utility methods:
+    #
 
     def set_goal(self, x, y, yaw, duration):
+        #increase duration by elevation difference, if necessary
+        duration=max(duration, TIME_ELEV*abs(self.dest_z-self.latest_z))
+
         x_clamped = min(max(x, X_MIN), X_MAX)
         y_clamped = min(max(y, Y_MIN), Y_MAX)
 
@@ -213,7 +251,7 @@ class Flight(Node):
         req.relative = False
         req.goal.x = float(x_clamped)
         req.goal.y = float(y_clamped)
-        req.goal.z = float(Z)
+        req.goal.z = float(self.dest_z)
         req.yaw = float(yaw)
         req.duration.sec = sec
         req.duration.nanosec = nanosec
@@ -231,20 +269,24 @@ class Flight(Node):
         duration=max(TIME_MIN, TIME_POS*dpos, TIME_YAW*dyaw)
         self.set_goal(x, y, yaw, duration)
 
-    def dest_callback(self, msg):
-        if self.collision:
-            self.get_logger().warning("Ignoring destination request due to ongoing collision avoidance")
-            return
 
-        self.get_logger().info("Received new goal at (%f, %f)" % (msg.x,  msg.y))
-        self.goto(msg.x, msg.y, msg.theta)
+    #
+    #Startup/shutdown methods:
+    #
 
-    def stop_callback(self, msg):
-        self.get_logger().info("Emergency stop!")
-        self.set_goal(self.latest_x, self.latest_y, self.latest_yaw, EMERGENCY_DURATION)
-        self.collision=True
-        self.have_dest=False
+    def arm_and_takeof(self):
+        self.get_logger().info("Taking off")
+        req = Arm.Request()
+        req.arm = True
+        rclpy.spin_until_future_complete(self, self.arm_cli.call_async(req))
+        sleep(3.0)
 
+        req = Takeoff.Request()
+        req.height = self.dest_z
+        req.duration.sec = 3
+        req.duration.nanosec = 0
+        rclpy.spin_until_future_complete(self, self.takeof_cli.call_async(req))
+        sleep(3.5)
 
     def land_and_disarm(self):
         print("Performing safe landing...")
