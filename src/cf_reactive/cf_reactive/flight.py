@@ -26,8 +26,9 @@ from crazyflie_interfaces.srv import GoTo
 #
 
 #elevation
-Z_HIGH = 0.4
-Z_LOW  = 0.1
+Z_HIGH = 0.4 #normal height
+Z_LOW  = 0.1 #descend height (pick up/deliver height)
+Z_MIN  = 0.01 #closest to ground/landing height
 
 #movement restriction
 X_MIN = -2.0
@@ -68,7 +69,7 @@ class Flight(Node):
         self.latest_yaw=0.0
 
         self.have_dest=False
-        self.dest_z=Z_HIGH
+        self.desired_elevation=Z_HIGH
 
         #make sure we got position before starting anything else...
         while True:
@@ -81,6 +82,7 @@ class Flight(Node):
         #set current position as target (if descending without a target)
         self.dest_x=self.latest_x
         self.dest_y=self.latest_y
+        self.dest_z=self.desired_elevation
         self.dest_yaw=self.latest_yaw
 
         #client connections (services)
@@ -143,8 +145,10 @@ class Flight(Node):
                 dx-=r*cos(angle)
                 dy-=r*sin(angle)
 
-        self.get_logger().warning("New goal set to (%f, %f)" % (self.latest_x+dx, self.latest_y+dy))
-        self.set_goal(self.latest_x+dx, self.latest_y+dy, self.latest_yaw, EMERGENCY_DURATION)
+        new_x=self.latest_x+dx
+        new_y=self.latest_y+dy
+        self.get_logger().warning("New goal set to (%f, %f, %f)" % (new_x, new_y, self.latest_z))
+        self.set_goal(new_x, new_y, self.latest_z, self.latest_yaw, EMERGENCY_DURATION)
 
 
     def odom_callback(self, msg):
@@ -179,17 +183,16 @@ class Flight(Node):
         if vel_x**2 + vel_y**2 > VEL_EPS:
             return
 
-        #TODO: also check angular vel? probably not needed?
-
         if self.collision:
             self.collision=False
-            self.get_logger().info("Avoided collision by reaching goal at (%f, %f), publishing"
-                                   % (self.dest_x,  self.dest_y))
+            self.get_logger().info("Avoided collision by reaching goal at (%f, %f, %f), publishing"
+                                   % (self.dest_x,  self.dest_y, self.dest_z))
 
             #TODO: only publish if overriding a requested destination?
             self.coll_pub.publish(Empty())
         else:
-            self.get_logger().info("Reached goal at (%f, %f), publishing" % (self.dest_x,  self.dest_y))
+            self.get_logger().info("Reached goal at (%f, %f, %f), publishing"
+                                   % (self.dest_x,  self.dest_y,  self.dest_z))
             self.reach_pub.publish(Empty())
 
         self.have_dest=False
@@ -204,19 +207,19 @@ class Flight(Node):
 
     def descend_callback(self, msg):
         if msg.data:
-            self.dest_z=Z_LOW
-            self.get_logger().info("Descending to %f" % (self.dest_z))
+            self.desired_elevation=Z_LOW
+            self.get_logger().info("Descending to %f" % (self.desired_elevation))
         else:
-            self.dest_z=Z_HIGH
-            self.get_logger().info("Ascending to %f" % (self.dest_z))
+            self.desired_elevation=Z_HIGH
+            self.get_logger().info("Ascending to %f" % (self.desired_elevation))
 
-        #reuse latest goal, to apply possibly changed elevation
+        #reuse latest goal, to apply changed elevation (or to resume elevation change if stopped by collision)
         self.goto(self.dest_x, self.dest_y, self.dest_yaw)
 
 
     def stop_callback(self, msg):
         self.get_logger().warning("Emergency stop!")
-        self.set_goal(self.latest_x, self.latest_y, self.latest_yaw, EMERGENCY_DURATION)
+        self.set_goal(self.latest_x, self.latest_y, self.latest_z, self.latest_yaw, EMERGENCY_DURATION)
         self.collision=True
         self.have_dest=False
 
@@ -225,15 +228,14 @@ class Flight(Node):
     #Utility methods:
     #
 
-    def set_goal(self, x, y, yaw, duration):
-        #increase duration by elevation difference, if necessary
-        duration=max(duration, TIME_ELEV*abs(self.dest_z-self.latest_z))
-
+    def set_goal(self, x, y, z, yaw, duration):
         x_clamped = min(max(x, X_MIN), X_MAX)
         y_clamped = min(max(y, Y_MIN), Y_MAX)
+        z_clamped = max(z, Z_MIN)
 
         self.dest_x=x_clamped
         self.dest_y=y_clamped
+        self.dest_z=z_clamped
         self.dest_yaw=yaw
         self.have_dest=True
 
@@ -243,6 +245,11 @@ class Flight(Node):
         if y != y_clamped:
             self.get_logger().warning("Clamped y to %f" % y_clamped)
 
+        if z != z_clamped:
+            self.get_logger().warning("Clamped z to %f" % z_clamped)
+
+        #increase duration by elevation difference, if necessary
+        duration=max(duration, TIME_ELEV*abs(z_clamped-self.latest_z))
 
         sec=int(duration)
         nanosec=int((duration-sec)*1000000000)
@@ -251,7 +258,7 @@ class Flight(Node):
         req.relative = False
         req.goal.x = float(x_clamped)
         req.goal.y = float(y_clamped)
-        req.goal.z = float(self.dest_z)
+        req.goal.z = float(z_clamped)
         req.yaw = float(yaw)
         req.duration.sec = sec
         req.duration.nanosec = nanosec
@@ -263,11 +270,11 @@ class Flight(Node):
         return ((diff+pi)%(2*pi))-pi
 
     #set goal, with automatic calculation of flight duration
-    def goto(self, x, y, yaw=0.0):
+    def goto(self, x, y, yaw):
         dpos=sqrt((x-self.latest_x)**2 + (y-self.latest_y)**2)
         dyaw=abs(self.angle_diff(yaw,self.latest_yaw))
         duration=max(TIME_MIN, TIME_POS*dpos, TIME_YAW*dyaw)
-        self.set_goal(x, y, yaw, duration)
+        self.set_goal(x, y, self.desired_elevation, yaw, duration)
 
 
     #
@@ -282,7 +289,7 @@ class Flight(Node):
         sleep(3.0)
 
         req = Takeoff.Request()
-        req.height = self.dest_z
+        req.height = self.desired_elevation
         req.duration.sec = 3
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.takeof_cli.call_async(req))
@@ -291,7 +298,7 @@ class Flight(Node):
     def land_and_disarm(self):
         print("Performing safe landing...")
         req = Land.Request()
-        req.height = 0.04
+        req.height = Z_MIN
         req.duration.sec = 5
         req.duration.nanosec = 0
         rclpy.spin_until_future_complete(self, self.land_cli.call_async(req))
